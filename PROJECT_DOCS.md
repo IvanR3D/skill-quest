@@ -47,11 +47,12 @@ Skill Quest/
 
 ## File Structure
 
-The application is contained in three files:
+The application is contained in four files:
 
 1. **index.html** - Defines the application layout and UI components
 2. **style.css** - Comprehensive styling with game-inspired design
 3. **main.js** - Application functionality and state management
+4. **categories.js** - Category data model and helpers, loaded before main.js. It has no DOM access so it can be unit tested with Node (`node --test`, tests in `tests/`).
 
 ## Core Features
 
@@ -63,7 +64,8 @@ The application is contained in three files:
 
 ### 2. Skill Library
 - Collection management of skill trees
-- Search and filtering capabilities
+- User-defined categories (a tree can belong to several)
+- Search and filtering by category, including uncategorized trees
 - Tree progress visualization
 - Add/delete functionality
 
@@ -92,6 +94,7 @@ The application is contained in three files:
 const app = {
   currentPage: 'dashboard',
   skillTrees: [],           // All skill trees
+  categories: [],           // User categories, in display order
   currentTree: null,        // Currently viewed tree
   profile: {               // User profile data
     name: 'User Name',
@@ -214,7 +217,7 @@ function createCustomSkillTree(name, skills) {
   return {
     id: Date.now().toString(),
     name: name,
-    category: 'custom',
+    categoryIds: [],
     skills: skills.map(skill => ({
       id: `skill-${skill.name.toLowerCase()}`,
       name: skill.name,
@@ -241,7 +244,7 @@ function createCustomSkillTree(name, skills) {
 {
   id: "123456789",                    // Unique identifier
   name: "JavaScript Fundamentals",    // Display name
-  category: "programming",           // Classification
+  categoryIds: ["programming"],      // Zero or more category ids
   description: "Learn JS basics",    // Optional description
   svg: "<svg>...</svg>",            // SVG content
   skills: [                         // Array of skills
@@ -258,6 +261,23 @@ function createCustomSkillTree(name, skills) {
   createdAt: "2024-01-01T00:00:00Z" // Creation timestamp
 }
 ```
+
+### Category Model
+```javascript
+{
+  id: "cat-m3x9k2-ab12cd",   // Stable identifier; trees refer to categories by id
+  name: "Robotics",          // Unique (case-insensitive), 1-40 characters
+  color: "#0F766E",          // #RRGGBB
+  icon: "🤖"                 // One of CATEGORY_ICONS in categories.js
+}
+```
+- Display order is the position in `app.categories`.
+- A tree's progress lives only on the tree, so a tree in several categories is stored once. Use `getTreesInAnyCategory()` to collect trees from several categories without duplicates, and `getCategoriesForTree()`, `getTreesInCategory()` and `getUncategorizedTrees()` for the other lookups.
+- Deleting a category removes its id from every tree's `categoryIds`; trees and progress are kept.
+
+**Upgrading older data.** Before categories were editable, each tree had a single `category` string. On start-up, `normalizeCategoryState()` creates the default categories (their ids are the old values, e.g. `"programming"`) and converts `category` into `categoryIds`. Old values that are not a default category become a category of their own. The conversion only depends on the stored data, so running it again changes nothing. It also repairs invalid category data (missing or duplicate names, invalid colors or icons, references to categories that do not exist) instead of failing.
+
+**Export and import.** Exports include `categories` alongside `skillTrees`. On import, a category with an id that already exists takes the file's name, color and icon; one with the same name as an existing category is merged into it; others are added at the end. If the app has no trees and still has the untouched default categories, the file's categories are used as they are, so restoring a backup also restores their order. Files from older versions (trees with `category`) are converted as described above.
 
 ### Profile Model
 ```javascript

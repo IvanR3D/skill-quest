@@ -15,12 +15,6 @@
     --border: #E2E8F0;
     --radius: 12px;
     --transition: all 0.2s ease;
-    --category-programming: #3B82F6;
-    --category-design: #8B5CF6;
-    --category-language: #10B981;
-    --category-music: #EC4899;
-    --category-fitness: #F59E0B;
-    --category-other: #6B7280;
 }
 
 /* ===== RESET & BASE STYLES ===== */
@@ -578,6 +572,12 @@ body {
     cursor: pointer;
     transition: var(--transition);
     min-width: 160px;
+    max-width: 240px;
+}
+
+.library-controls .btn-secondary {
+    padding: 0.75rem 1.25rem;
+    font-size: 0.875rem;
 }
 
 .filter-select:focus {
@@ -600,6 +600,8 @@ body {
     transition: var(--transition);
     border: 1px solid var(--border);
     border-left-width: 4px;
+    /* Color of the tree's first category, set inline by main.js */
+    border-left-color: var(--tree-accent, var(--border));
 }
 
 .skill-tree-card:hover {
@@ -642,29 +644,282 @@ body {
     margin-top: 1.25rem;
 }
 
-/* Category Colors */
-.skill-tree-card[data-category="programming"] {
-    border-left-color: var(--category-programming);
+/* ===== CATEGORIES ===== */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
-.skill-tree-card[data-category="design"] {
-    border-left-color: var(--category-design);
+.skill-tree-categories {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-bottom: 1rem;
 }
 
-.skill-tree-card[data-category="language"] {
-    border-left-color: var(--category-language);
+.skill-tree-categories .skill-tree-category {
+    margin-bottom: 0;
 }
 
-.skill-tree-card[data-category="music"] {
-    border-left-color: var(--category-music);
+.category-chip-none {
+    background-color: var(--surface-light);
+    color: var(--text);
+    border: 1px dashed var(--secondary);
 }
 
-.skill-tree-card[data-category="fitness"] {
-    border-left-color: var(--category-fitness);
+.library-empty-filter {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--text);
 }
 
-.skill-tree-card[data-category="other"] {
-    border-left-color: var(--category-other);
+/* Category checklist on library cards */
+.tree-category-editor {
+    margin-top: 1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+}
+
+.tree-category-editor summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--primary);
+    border-radius: 4px;
+}
+
+.tree-category-editor summary::before {
+    content: "▸" / "";
+    margin-right: 0.5rem;
+    transition: transform 0.2s ease;
+}
+
+.tree-category-editor[open] summary::before {
+    transform: rotate(90deg);
+}
+
+.tree-category-editor .manage-categories-btn {
+    margin-top: 0.75rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.8125rem;
+}
+
+/* Checkbox pills used on cards and in the Add Skill Tree form */
+.category-fieldset {
+    border: 0;
+    min-width: 0;
+    padding: 0;
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.form-hint {
+    font-weight: 400;
+    font-size: 0.875rem;
+    color: var(--text);
+}
+
+.category-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.category-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 40px;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background-color: var(--background);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.category-option:hover,
+.category-option:has(input:checked) {
+    border-color: var(--primary);
+}
+
+.category-option:has(input:checked) {
+    background-color: var(--surface-light);
+}
+
+.category-option input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--primary);
+}
+
+.category-empty-hint {
+    color: var(--text);
+    font-size: 0.875rem;
+}
+
+/* Manage Categories modal */
+.category-help {
+    color: var(--text);
+    font-size: 0.9375rem;
+    margin-bottom: 1.5rem;
+}
+
+.category-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 2rem;
+}
+
+.category-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+        "icon name color"
+        "count actions actions";
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background-color: var(--background);
+}
+
+@media (max-width: 699px) {
+    #categoryModal .modal-content {
+        padding: 1.5rem;
+    }
+}
+
+/* One line per category where there is room */
+@media (min-width: 700px) {
+    #categoryModal .modal-content {
+        max-width: 720px;
+    }
+
+    .category-row {
+        grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+        grid-template-areas: "icon name color count actions";
+    }
+}
+
+.category-row .category-icon-input { grid-area: icon; }
+.category-row .category-name-input { grid-area: name; }
+.category-row .category-color-input { grid-area: color; }
+.category-row .category-tree-count { grid-area: count; }
+.category-row .category-row-actions { grid-area: actions; }
+
+.category-name-input.form-input {
+    padding: 0.75rem;
+}
+
+.category-icon-input.form-select {
+    width: auto;
+    padding: 0.625rem 0.5rem;
+    font-size: 1.125rem;
+}
+
+.category-color-input {
+    width: 48px;
+    height: 44px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background-color: var(--surface);
+    cursor: pointer;
+}
+
+.category-tree-count {
+    min-width: 3.75rem;
+    font-size: 0.875rem;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.category-row-actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-self: end;
+}
+
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background-color: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.icon-btn:hover:not(:disabled) {
+    border-color: var(--primary);
+}
+
+.icon-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.icon-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.icon-btn-danger {
+    color: var(--danger);
+}
+
+.category-add-form {
+    border-top: 2px solid var(--border);
+    padding-top: 1.5rem;
+}
+
+.category-add-form h4 {
+    margin-bottom: 1rem;
+    color: var(--primary);
+}
+
+.category-add-fields {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: start;
+    margin-bottom: 1rem;
+}
+
+.category-add-form .btn {
+    width: 100%;
+}
+
+.tree-category-editor summary:focus-visible,
+.category-option:focus-within,
+.icon-btn:focus-visible,
+.category-color-input:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
 }
 
 /* ===== SKILL TREE VIEWER ===== */
@@ -1295,6 +1550,7 @@ body {
     
     .filter-select {
         width: 100%;
+        max-width: none;
     }
     
     .library-controls .btn {

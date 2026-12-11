@@ -71,6 +71,8 @@ skill-quest/
 ├── index.html          # Main HTML file
 ├── style.css           # All styles
 ├── main.js             # Core application logic
+├── categories.js       # Category data model and helpers (no DOM access)
+├── tests/              # Unit tests (Node's built-in test runner)
 ├── CONTRIBUTING.md     # This file
 ├── README.md           # Project overview
 └── PROJECT_DOCS.md     # Technical documentation
@@ -341,6 +343,13 @@ Before submitting any changes, ensure:
    - No memory leaks
    - Fast loading
    - Smooth animations
+
+### Automated Tests
+The category helpers in `categories.js` have unit tests that need no installs. With Node.js 18 or newer, run from the project root:
+
+```bash
+node --test
+```
 
 ### Automated Testing (Future)
 We plan to add:
