@@ -188,30 +188,54 @@ function makeCategoryIdFromName(categories, name) {
 // whose id or name already exists is merged into that category instead of
 // being duplicated. With updateExisting, an entry with the same id also
 // replaces that category's name (unless taken), color and icon.
+// Entries with a known id are resolved first, so a rename in the file is
+// applied before other entries are matched by name and the order of the
+// entries cannot change the result.
 // Returns a Map of incoming id -> id in `categories`.
 function mergeCategories(categories, incoming, { updateExisting = false } = {}) {
   const idMap = new Map();
   if (!Array.isArray(incoming)) return idMap;
 
-  incoming.forEach((raw) => {
-    if (!raw || typeof raw !== "object") return;
-    const name = normalizeCategoryName(raw.name);
-    if (!name) return;
+  const entries = incoming
+    .filter((raw) => raw && typeof raw === "object")
+    .map((raw) => ({
+      raw,
+      name: normalizeCategoryName(raw.name),
+      id: typeof raw.id === "string" && raw.id !== "" ? raw.id : null,
+    }))
+    .filter((entry) => entry.name);
 
-    const hasId = typeof raw.id === "string" && raw.id !== "";
-    const sameId = hasId && getCategoryById(categories, raw.id);
-    const existing = sameId || findCategoryByName(categories, name);
+  // Pass 1: entries whose id is already in the list
+  const known = new Set(categories.map((category) => category.id));
+  const remaining = [];
+  entries.forEach((entry) => {
+    if (!entry.id || !known.has(entry.id)) {
+      remaining.push(entry);
+      return;
+    }
+    const sameId = getCategoryById(categories, entry.id);
+    if (idMap.has(entry.id)) return; // duplicate id in the file: first wins
+    idMap.set(entry.id, sameId.id);
+    if (updateExisting) {
+      const { raw, name } = entry;
+      if (!findCategoryByName(categories, name, sameId.id)) sameId.name = name;
+      if (isValidCategoryColor(raw.color)) sameId.color = raw.color;
+      if (isValidCategoryIcon(raw.icon)) sameId.icon = raw.icon;
+    }
+  });
+
+  // Pass 2: everything else is matched by name or added
+  remaining.forEach(({ raw, name, id: rawId }) => {
+    const hasId = rawId !== null;
+    const existing =
+      (hasId && getCategoryById(categories, rawId)) ||
+      findCategoryByName(categories, name);
     if (existing) {
-      if (hasId) idMap.set(raw.id, existing.id);
-      if (sameId && updateExisting) {
-        if (!findCategoryByName(categories, name, sameId.id)) sameId.name = name;
-        if (isValidCategoryColor(raw.color)) sameId.color = raw.color;
-        if (isValidCategoryIcon(raw.icon)) sameId.icon = raw.icon;
-      }
+      if (hasId && !idMap.has(rawId)) idMap.set(rawId, existing.id);
       return;
     }
 
-    const id = hasId ? raw.id : makeCategoryIdFromName(categories, name);
+    const id = hasId ? rawId : makeCategoryIdFromName(categories, name);
     categories.push({
       id,
       name,

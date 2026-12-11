@@ -331,6 +331,28 @@ test("import applies the file's name, color and icon to matching ids", () => {
   assert.equal(idMap.get("cat-new"), "cat-new");
 });
 
+test("the order of categories in an imported file cannot change assignments", () => {
+  // The file renames "programming" to Coding and adds a new category that
+  // reuses the old name. Both must stay separate, whatever the order.
+  const fileCategories = [
+    { id: "cat-new", name: "Programming", color: "#123456", icon: "💻" },
+    { id: "programming", name: "Coding", color: "#3B82F6", icon: "💻" },
+  ];
+  const results = [fileCategories, [...fileCategories].reverse()].map((order) => {
+    const local = defaults();
+    const trees = [makeTree("local", ["design"])];
+    const idMap = C.importCategories(local, trees, order);
+    const imported = [makeTree("a", ["cat-new"]), makeTree("b", ["programming"])];
+    imported.forEach((tree) => C.normalizeTreeCategories(tree, local, idMap));
+    return imported.map((tree) =>
+      C.getCategoriesForTree(tree, local).map((category) => category.name)
+    );
+  });
+
+  assert.deepEqual(results[0], [["Programming"], ["Coding"]]);
+  assert.deepEqual(results[1], results[0]);
+});
+
 test("import on a fresh start restores the file's categories exactly", () => {
   const backup = [
     { id: "cat-em", name: "Electromechanical", color: "#0F766E", icon: "🤖" },
