@@ -2,6 +2,7 @@
 const app = {
   currentPage: "dashboard",
   skillTrees: [],
+  categories: null, // user categories, set up by migrateCategories()
   currentTree: null,
   sidebarCollapsed: false,
   defaultRandomColors: true,
@@ -142,7 +143,7 @@ async function displayGithubResults(folders) {
         
         // You'll need to modify the addSkillTree function to accept direct SVG content
         // or create a hidden file input and populate it
-        await addSkillTreeFromSVG(svgContent, treeName, "other");
+        await addSkillTreeFromSVG(svgContent, treeName, getSelectedTreeCategoryIds());
         
         showToast("Skill tree imported from GitHub!");
         document.getElementById("githubResults").style.display = 'none';
@@ -156,13 +157,13 @@ async function displayGithubResults(folders) {
 }
 
 // New function to handle GitHub imports
-async function addSkillTreeFromSVG(svgContent, name, category = "other") {
+async function addSkillTreeFromSVG(svgContent, name, categoryIds = []) {
   const skills = extractSkillsFromSVG(svgContent);
   
   const newTree = {
     id: Date.now().toString(),
     name,
-    category,
+    categoryIds,
     description: `Imported from GitHub: ${githubConfig.owner}/${githubConfig.repo}`,
     svg: svgContent,
     skills,
@@ -208,6 +209,15 @@ const elements = {
   toast: document.getElementById("toast"),
   searchInput: document.getElementById("searchInput"),
   categoryFilter: document.getElementById("categoryFilter"),
+  treeCategoryOptions: document.getElementById("treeCategoryOptions"),
+  manageCategoriesBtn: document.getElementById("manageCategoriesBtn"),
+  categoryModal: document.getElementById("categoryModal"),
+  closeCategoryModal: document.getElementById("closeCategoryModal"),
+  categoryList: document.getElementById("categoryList"),
+  addCategoryForm: document.getElementById("addCategoryForm"),
+  newCategoryIcon: document.getElementById("newCategoryIcon"),
+  newCategoryName: document.getElementById("newCategoryName"),
+  newCategoryColor: document.getElementById("newCategoryColor"),
   skillTreeGrid: document.getElementById("skillTreeGrid"),
   viewerContent: document.getElementById("viewerContent"),
   colorPicker: document.getElementById("colorPicker"),
@@ -226,7 +236,9 @@ const elements = {
 // ===== INITIALIZE APP =====
 function init() {
   loadFromLocalStorage();
+  migrateCategories();
   setupEventListeners();
+  renderCategoryControls();
   updateDashboard();
   renderSkillTrees();
   updateProfile();
@@ -263,6 +275,8 @@ function setupEventListeners() {
 
   // Add Skill Tree Modal
   elements.addTreeBtn.addEventListener("click", () => {
+    // Pre-select the category currently being filtered, if any
+    renderTreeCategoryOptions(getFilteredCategoryIds());
     elements.addTreeModal.classList.add("active");
   });
 
@@ -295,6 +309,8 @@ function setupEventListeners() {
   elements.searchInput.addEventListener("input", filterSkillTrees);
   elements.categoryFilter.addEventListener("change", filterSkillTrees);
 
+  setupCategoryEventListeners();
+
   // Viewer Controls
   elements.resetBtn.addEventListener("click", resetCurrentTree);
 
@@ -323,6 +339,9 @@ function setupEventListeners() {
     }
     if (e.target === elements.editProfileModal) {
       elements.editProfileModal.classList.remove("active");
+    }
+    if (e.target === elements.categoryModal) {
+      closeCategoryModal();
     }
   });
 
@@ -692,6 +711,13 @@ function formatDate(date) {
 function renderSkillTrees() {
   const filteredTrees = getFilteredSkillTrees();
 
+  if (filteredTrees.length === 0 && app.skillTrees.length > 0) {
+    elements.skillTreeGrid.innerHTML = `
+        <p class="library-empty-filter">No skill trees match the current search or category filter.</p>
+      `;
+    return;
+  }
+
   if (filteredTrees.length === 0) {
     elements.skillTreeGrid.innerHTML = `
         <div style="grid-column: 1/-1; text-align: center; padding: 4rem;">
@@ -722,10 +748,10 @@ function renderSkillTrees() {
           : "common";
 
       return `
-        <div class="skill-tree-card" data-id="${tree.id}" data-category="${tree.category}">
+        <div class="skill-tree-card" data-id="${tree.id}" style="${getTreeAccentStyle(tree)}">
           <div class="skill-tree-info">
             <h3 class="skill-tree-title">${tree.name}</h3>
-            <span class="skill-tree-category">${tree.category}</span>
+            <span class="skill-tree-categories">${renderCategoryChips(tree)}</span>
             <span class="badge badge-${rarity}">${rarity.toUpperCase()}</span>
             <p>${tree.description || "No description available"}</p>
             <div class="skill-tree-progress">
@@ -754,6 +780,7 @@ function renderSkillTrees() {
                 Delete
               </button>
             </div>
+            ${renderTreeCategoryEditor(tree)}
           </div>
         </div>
       `;
@@ -980,9 +1007,11 @@ function getFilteredSkillTrees() {
   }
 
   // Filter by category
-  const category = elements.categoryFilter.value;
-  if (category !== "all") {
-    filtered = filtered.filter((tree) => tree.category === category);
+  const filter = elements.categoryFilter.value;
+  if (filter === UNCATEGORIZED_FILTER) {
+    filtered = getUncategorizedTrees(filtered);
+  } else if (filter !== "all") {
+    filtered = getTreesInAnyCategory(filtered, getFilteredCategoryIds());
   }
 
   return filtered;
@@ -1001,7 +1030,7 @@ function calculateTreeProgress(tree) {
 
 function addSkillTree() {
   const name = document.getElementById("treeName").value;
-  const category = document.getElementById("treeCategory").value;
+  const categoryIds = getSelectedTreeCategoryIds();
   const description = document.getElementById("treeDescription").value;
   const fileInput = document.getElementById("treeFile");
 
@@ -1020,7 +1049,7 @@ function addSkillTree() {
     const newTree = {
       id: Date.now().toString(),
       name,
-      category,
+      categoryIds,
       description,
       svg: svgContent,
       skills,
@@ -1091,6 +1120,350 @@ function updateScoreDisplay(tree) {
   }
 }
 
+// ===== CATEGORIES =====
+// Data helpers live in categories.js; these functions connect them to the UI.
+const UNCATEGORIZED_FILTER = "uncategorized";
+const CATEGORY_FILTER_PREFIX = "category:";
+let categoryModalReturnFocus = null;
+
+// Seeds the default categories on first run and converts trees saved with a
+// single tree.category value. Safe to run on every start.
+function migrateCategories() {
+  app.categories = normalizeCategoryState(app.categories, app.skillTrees);
+}
+
+// Re-renders every control that lists categories
+function renderCategoryControls() {
+  renderCategoryFilterOptions();
+  renderTreeCategoryOptions(getSelectedTreeCategoryIds());
+  if (elements.categoryModal.classList.contains("active")) {
+    renderCategoryList();
+  }
+}
+
+function renderCategoryFilterOptions() {
+  const select = elements.categoryFilter;
+  const previous = select.value;
+
+  select.innerHTML = [
+    '<option value="all">All Categories</option>',
+    ...app.categories.map(
+      (category) =>
+        `<option value="${CATEGORY_FILTER_PREFIX}${escapeHTML(category.id)}">${escapeHTML(category.icon)} ${escapeHTML(category.name)}</option>`
+    ),
+    `<option value="${UNCATEGORIZED_FILTER}">Uncategorized</option>`,
+  ].join("");
+
+  // Keep the current filter unless its category was deleted
+  select.value = previous;
+  if (select.value !== previous) select.value = "all";
+}
+
+function getFilteredCategoryIds() {
+  const filter = elements.categoryFilter.value;
+  return filter.startsWith(CATEGORY_FILTER_PREFIX)
+    ? [filter.slice(CATEGORY_FILTER_PREFIX.length)]
+    : [];
+}
+
+function getTreeAccentStyle(tree) {
+  const [firstCategory] = getCategoriesForTree(tree, app.categories);
+  return firstCategory ? `--tree-accent: ${firstCategory.color}` : "";
+}
+
+function renderCategoryChips(tree) {
+  const categories = getCategoriesForTree(tree, app.categories);
+  if (categories.length === 0) {
+    return '<span class="skill-tree-category category-chip-none">Uncategorized</span>';
+  }
+
+  return categories
+    .map(
+      (category) => `
+        <span class="skill-tree-category" style="background-color: ${category.color}; color: ${getReadableTextColor(category.color)}">
+          <span aria-hidden="true">${escapeHTML(category.icon)}</span> ${escapeHTML(category.name)}
+        </span>`
+    )
+    .join("");
+}
+
+function renderCategoryCheckbox(category, checked, className = "") {
+  return `
+    <label class="category-option">
+      <input type="checkbox" class="${className}" value="${escapeHTML(category.id)}" ${checked ? "checked" : ""}>
+      <span aria-hidden="true">${escapeHTML(category.icon)}</span>
+      <span>${escapeHTML(category.name)}</span>
+    </label>`;
+}
+
+// Collapsible checklist on each library card for assigning categories
+function renderTreeCategoryEditor(tree) {
+  const assigned = tree.categoryIds || [];
+  const options = app.categories.length
+    ? app.categories
+        .map((category) =>
+          renderCategoryCheckbox(category, assigned.includes(category.id), "tree-category-checkbox")
+        )
+        .join("")
+    : '<p class="category-empty-hint">No categories yet.</p>';
+
+  return `
+    <details class="tree-category-editor">
+      <summary>Edit categories</summary>
+      <fieldset class="category-options">
+        <legend class="sr-only">Categories for ${escapeHTML(tree.name)}</legend>
+        ${options}
+      </fieldset>
+      <button type="button" class="btn btn-secondary manage-categories-btn">Manage Categories</button>
+    </details>`;
+}
+
+// Category checkboxes in the Add Skill Tree form
+function renderTreeCategoryOptions(selectedIds = []) {
+  if (app.categories.length === 0) {
+    elements.treeCategoryOptions.innerHTML =
+      '<p class="category-empty-hint">No categories yet. Use "Manage Categories" in the Skill Library to create some.</p>';
+    return;
+  }
+
+  elements.treeCategoryOptions.innerHTML = app.categories
+    .map((category) => renderCategoryCheckbox(category, selectedIds.includes(category.id)))
+    .join("");
+}
+
+function getSelectedTreeCategoryIds() {
+  return Array.from(
+    elements.treeCategoryOptions.querySelectorAll("input:checked"),
+    (input) => input.value
+  );
+}
+
+function toggleTreeCategory(card, categoryId, assigned) {
+  const tree = app.skillTrees.find((t) => t.id === card.getAttribute("data-id"));
+  if (!tree) return;
+
+  setTreeCategory(tree, categoryId, assigned);
+  saveToLocalStorage();
+
+  // Update this card in place so the open editor keeps its state and focus
+  card.querySelector(".skill-tree-categories").innerHTML = renderCategoryChips(tree);
+  card.setAttribute("style", getTreeAccentStyle(tree));
+}
+
+// Refreshes everything that shows category names, colors or order
+function refreshCategoryViews() {
+  saveToLocalStorage();
+  renderCategoryFilterOptions();
+  renderTreeCategoryOptions(getSelectedTreeCategoryIds());
+  renderSkillTrees();
+}
+
+// ----- Manage Categories modal -----
+function openCategoryModal() {
+  categoryModalReturnFocus = document.activeElement;
+  renderCategoryList();
+  elements.addCategoryForm.reset();
+  elements.newCategoryIcon.innerHTML = renderIconOptions(DEFAULT_CATEGORY_ICON);
+  elements.newCategoryColor.value = getRandomColor();
+  elements.categoryModal.classList.add("active");
+  // Keep keyboard focus inside the dialog
+  document.querySelector(".app-container").inert = true;
+  elements.newCategoryName.focus();
+}
+
+function closeCategoryModal() {
+  elements.categoryModal.classList.remove("active");
+  document.querySelector(".app-container").inert = false;
+  // The opening button may have been re-rendered while the modal was open
+  const returnTarget = document.body.contains(categoryModalReturnFocus)
+    ? categoryModalReturnFocus
+    : elements.manageCategoriesBtn;
+  returnTarget.focus();
+}
+
+function renderIconOptions(selectedIcon) {
+  return CATEGORY_ICONS.map(
+    (icon) => `<option value="${icon}" ${icon === selectedIcon ? "selected" : ""}>${icon}</option>`
+  ).join("");
+}
+
+function renderCategoryList() {
+  if (app.categories.length === 0) {
+    elements.categoryList.innerHTML =
+      '<li class="category-empty-hint">No categories yet. Add one below.</li>';
+    return;
+  }
+
+  elements.categoryList.innerHTML = app.categories
+    .map((category, index) => renderCategoryRow(category, index))
+    .join("");
+  elements.categoryList.querySelectorAll(".category-row").forEach((row) => {
+    const category = getCategoryById(app.categories, row.getAttribute("data-id"));
+    labelCategoryRow(row, category.name);
+  });
+}
+
+function renderCategoryRow(category, index) {
+  const treeCount = getTreesInCategory(app.skillTrees, category.id).length;
+  const isLast = index === app.categories.length - 1;
+
+  return `
+    <li class="category-row" data-id="${escapeHTML(category.id)}">
+      <select class="form-select category-icon-input" data-label="Icon for {name}">
+        ${renderIconOptions(category.icon)}
+      </select>
+      <input type="text" class="form-input category-name-input" value="${escapeHTML(category.name)}"
+        maxlength="${CATEGORY_NAME_MAX_LENGTH}" data-label="Name of category {name}">
+      <input type="color" class="category-color-input" value="${category.color}" data-label="Color for {name}">
+      <span class="category-tree-count">${treeCount} ${treeCount === 1 ? "tree" : "trees"}</span>
+      <div class="category-row-actions">
+        <button type="button" class="icon-btn category-move-btn" data-offset="-1" data-label="Move {name} up" ${index === 0 ? "disabled" : ""}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/></svg>
+        </button>
+        <button type="button" class="icon-btn category-move-btn" data-offset="1" data-label="Move {name} down" ${isLast ? "disabled" : ""}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z"/></svg>
+        </button>
+        <button type="button" class="icon-btn icon-btn-danger category-delete-btn" data-label="Delete {name}">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        </button>
+      </div>
+    </li>`;
+}
+
+// Accessible names include the category name, so they change on rename
+function labelCategoryRow(row, name) {
+  row.querySelectorAll("[data-label]").forEach((control) => {
+    control.setAttribute(
+      "aria-label",
+      control.getAttribute("data-label").replace("{name}", () => name)
+    );
+  });
+}
+
+function handleCategoryFieldChange(row, field) {
+  const id = row.getAttribute("data-id");
+  const category = getCategoryById(app.categories, id);
+  const changes = {};
+  if (field.classList.contains("category-name-input")) changes.name = field.value;
+  if (field.classList.contains("category-color-input")) changes.color = field.value;
+  if (field.classList.contains("category-icon-input")) changes.icon = field.value;
+
+  const result = updateCategory(app.categories, id, changes);
+  if (result.error) {
+    showToast(result.error, "error");
+    // Put back the last valid value
+    if (changes.name !== undefined) field.value = category.name;
+    if (changes.color !== undefined) field.value = category.color;
+    if (changes.icon !== undefined) field.value = category.icon;
+    return;
+  }
+
+  if (changes.name !== undefined) {
+    field.value = result.category.name;
+    labelCategoryRow(row, result.category.name);
+  }
+  refreshCategoryViews();
+}
+
+function moveCategoryFromRow(row, offset) {
+  const id = row.getAttribute("data-id");
+  if (!moveCategory(app.categories, id, offset)) return;
+
+  refreshCategoryViews();
+  renderCategoryList();
+
+  // Keep keyboard focus on the moved category
+  const movedRow = elements.categoryList.querySelector(`[data-id="${CSS.escape(id)}"]`);
+  const sameButton = movedRow.querySelector(`.category-move-btn[data-offset="${offset}"]`);
+  const otherButton = movedRow.querySelector(`.category-move-btn[data-offset="${-offset}"]`);
+  (sameButton.disabled ? otherButton : sameButton).focus();
+}
+
+function deleteCategoryFromRow(row) {
+  const id = row.getAttribute("data-id");
+  const category = getCategoryById(app.categories, id);
+  const treeCount = getTreesInCategory(app.skillTrees, id).length;
+  const message =
+    `Delete the category "${category.name}"?\n\n` +
+    (treeCount > 0
+      ? `${treeCount} skill tree${treeCount === 1 ? "" : "s"} will be removed from this category. `
+      : "") +
+    "No skill trees or progress will be deleted.";
+  if (!confirm(message)) return;
+
+  const nextRow = row.nextElementSibling || row.previousElementSibling;
+  const nextId = nextRow && nextRow.getAttribute("data-id");
+
+  removeCategory(app.categories, app.skillTrees, id);
+  refreshCategoryViews();
+  renderCategoryList();
+  showToast("Category deleted");
+
+  const focusRow =
+    nextId && elements.categoryList.querySelector(`[data-id="${CSS.escape(nextId)}"]`);
+  (focusRow ? focusRow.querySelector(".category-delete-btn") : elements.newCategoryName).focus();
+}
+
+function addCategoryFromForm() {
+  const result = createCategory(app.categories, {
+    name: elements.newCategoryName.value,
+    color: elements.newCategoryColor.value,
+    icon: elements.newCategoryIcon.value,
+  });
+  if (result.error) {
+    showToast(result.error, "error");
+    elements.newCategoryName.focus();
+    return;
+  }
+
+  refreshCategoryViews();
+  renderCategoryList();
+  elements.newCategoryName.value = "";
+  elements.newCategoryIcon.value = DEFAULT_CATEGORY_ICON;
+  elements.newCategoryColor.value = getRandomColor();
+  elements.newCategoryName.focus();
+  showToast(`Category "${result.category.name}" added`);
+}
+
+function setupCategoryEventListeners() {
+  elements.manageCategoriesBtn.addEventListener("click", openCategoryModal);
+  elements.closeCategoryModal.addEventListener("click", closeCategoryModal);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && elements.categoryModal.classList.contains("active")) {
+      closeCategoryModal();
+    }
+  });
+
+  elements.addCategoryForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    addCategoryFromForm();
+  });
+
+  elements.categoryList.addEventListener("change", (e) => {
+    const row = e.target.closest(".category-row");
+    if (row) handleCategoryFieldChange(row, e.target);
+  });
+
+  elements.categoryList.addEventListener("click", (e) => {
+    const row = e.target.closest(".category-row");
+    if (!row) return;
+    const moveButton = e.target.closest(".category-move-btn");
+    if (moveButton) moveCategoryFromRow(row, Number(moveButton.getAttribute("data-offset")));
+    if (e.target.closest(".category-delete-btn")) deleteCategoryFromRow(row);
+  });
+
+  // Category checklists on the library cards
+  elements.skillTreeGrid.addEventListener("change", (e) => {
+    if (!e.target.classList.contains("tree-category-checkbox")) return;
+    toggleTreeCategory(e.target.closest(".skill-tree-card"), e.target.value, e.target.checked);
+  });
+
+  elements.skillTreeGrid.addEventListener("click", (e) => {
+    if (e.target.closest(".manage-categories-btn")) openCategoryModal();
+  });
+}
+
 // Profile Functions
 function updateProfile() {
   document.getElementById("profileName").textContent = app.profile.name;
@@ -1129,6 +1502,7 @@ function updateProfileInfo() {
 function saveToLocalStorage() {
   const data = {
     skillTrees: app.skillTrees,
+    categories: app.categories,
     profile: app.profile,
     activity: app.activity,
     achievements: app.achievements,
@@ -1145,6 +1519,7 @@ function loadFromLocalStorage() {
   try {
     const parsedData = JSON.parse(data);
     app.skillTrees = parsedData.skillTrees || [];
+    app.categories = parsedData.categories;
     app.profile = { ...app.profile, ...parsedData.profile };
     app.activity = parsedData.activity || [];
     app.achievements = parsedData.achievements || app.achievements;
@@ -1163,6 +1538,7 @@ function loadFromLocalStorage() {
 function exportData() {
   const data = {
     skillTrees: app.skillTrees,
+    categories: app.categories,
     profile: app.profile,
     activity: app.activity,
     exportDate: new Date().toISOString(),
@@ -1194,11 +1570,15 @@ function importData(e) {
     try {
       const data = JSON.parse(event.target.result);
 
-      // Merge with existing data
+      // Merge with existing data. Categories are matched by id or name;
+      // files exported before categories existed use tree.category instead.
+      const categoryIdMap = importCategories(app.categories, app.skillTrees, data.categories);
+
       if (data.skillTrees) {
         // Add new trees that don't already exist
         data.skillTrees.forEach((tree) => {
           if (!app.skillTrees.find((t) => t.id === tree.id)) {
+            normalizeTreeCategories(tree, app.categories, categoryIdMap);
             app.skillTrees.push(tree);
           }
         });
@@ -1213,6 +1593,7 @@ function importData(e) {
       }
 
       saveToLocalStorage();
+      renderCategoryControls();
       updateDashboard();
       renderSkillTrees();
       updateProfile();

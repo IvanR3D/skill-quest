@@ -182,15 +182,11 @@
             </svg>
             <input type="text" id="searchInput" placeholder="Search skill trees...">
           </div>
-          <select class="filter-select" id="categoryFilter">
+          <select class="filter-select" id="categoryFilter" aria-label="Filter by category">
             <option value="all">All Categories</option>
-            <option value="programming">Programming</option>
-            <option value="design">Design</option>
-            <option value="language">Language</option>
-            <option value="music">Music</option>
-            <option value="fitness">Fitness</option>
-            <option value="other">Other</option>
+            <!-- Categories are added by main.js -->
           </select>
+          <button class="btn btn-secondary" id="manageCategoriesBtn">Manage Categories</button>
           <button class="btn btn-primary" id="addTreeBtn">
             <svg class="icon" viewBox="0 0 24 24" fill="currentColor">
               <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
@@ -338,17 +334,12 @@
           <label class="form-label" for="treeName">Skill Tree Name</label>
           <input type="text" id="treeName" class="form-input" required>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="treeCategory">Category</label>
-          <select id="treeCategory" class="form-select" required>
-            <option value="programming">Programming</option>
-            <option value="design">Design</option>
-            <option value="language">Language</option>
-            <option value="music">Music</option>
-            <option value="fitness">Fitness</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
+        <fieldset class="form-group category-fieldset">
+          <legend class="form-label">Categories <span class="form-hint">(optional, choose any)</span></legend>
+          <div class="category-options" id="treeCategoryOptions">
+            <!-- Category checkboxes are added by main.js -->
+          </div>
+        </fieldset>
         <div class="form-group">
           <label class="form-label" for="treeDescription">Description</label>
           <textarea id="treeDescription" class="form-textarea"></textarea>
@@ -399,9 +390,45 @@
     </div>
   </div>
 
+  <!-- Manage Categories Modal -->
+  <div class="modal" id="categoryModal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 class="modal-title" id="categoryModalTitle">Manage Categories</h3>
+        <button class="close-btn" id="closeCategoryModal" aria-label="Close">&times;</button>
+      </div>
+      <p class="category-help">
+        A skill tree can belong to several categories. Assign them with "Edit categories" on each tree.
+        Deleting a category never deletes skill trees or progress.
+      </p>
+      <ul class="category-list" id="categoryList">
+        <!-- Category rows are added by main.js -->
+      </ul>
+      <form id="addCategoryForm" class="category-add-form">
+        <h4>Add a category</h4>
+        <div class="category-add-fields">
+          <div>
+            <label class="form-label" for="newCategoryIcon">Icon</label>
+            <select id="newCategoryIcon" class="form-select category-icon-input"></select>
+          </div>
+          <div>
+            <label class="form-label" for="newCategoryName">Name</label>
+            <input type="text" id="newCategoryName" class="form-input" maxlength="40" required>
+          </div>
+          <div>
+            <label class="form-label" for="newCategoryColor">Color</label>
+            <input type="color" id="newCategoryColor" class="category-color-input" value="#6366F1">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Add Category</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="toast" id="toast"></div>
 
+  <script src="categories.js"></script>
   <script src="main.js"></script>
 </body>
 </html>
