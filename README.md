@@ -169,14 +169,20 @@ Please read our [Contributing Guidelines](CONTRIBUTING.md) for details.
    - Go to "Skill Library"
    - Click "Add Skill Tree"
    - Upload an SVG from [MakerSkillTree](https://github.com/sjpiper145/MakerSkillTree)
-   - Categorize and describe your skill tree
+   - Pick any categories that fit and describe your skill tree
 
 2. **Track Your Progress**:
    - Click "View" on any skill tree
    - Click skill nodes to mark them as completed
    - Watch your XP and level increase
 
-3. **Monitor Your Stats**:
+3. **Organize With Categories**:
+   - Click "Manage Categories" in the Skill Library to add, rename, recolor, change the icon of, reorder (↑/↓) or delete categories
+   - Open "Edit categories" on a skill tree card to tick the categories it belongs to; a tree can be in several categories, or none
+   - Use the category filter to show all trees, one category, or uncategorized trees
+   - Deleting a category only removes it from its trees; trees and progress are never deleted
+
+4. **Monitor Your Stats**:
    - Check the Dashboard for overall progress
    - View badges and achievements
    - Track your daily streak
@@ -194,14 +200,14 @@ For detailed technical documentation, architecture overview, and code explanatio
 - **Visual Rewards**: Confetti and particle effects for accomplishments
 
 ### Skill Tree Management
-- **Multiple Categories**: Programming, Design, Language, Music, Fitness, Other
+- **Custom Categories**: Create your own categories with a name, color and icon, and put a tree in as many of them as you like. Programming, Design, Language, Music, Fitness and Other are provided to start with and can be edited or deleted like any other.
 - **Search & Filter**: Easily find specific skill trees
 - **Progress Visualization**: Color-coded completion status
 - **Score Tracking**: XP earned per tree
 
 ### Data Management
 - **LocalStorage**: All data persists in your browser
-- **Import/Export**: Backup and restore your progress
+- **Import/Export**: Backup and restore your progress, including your categories. Files exported by earlier versions can still be imported; their category assignments are kept.
 - **Profile Customization**: Personalize your experience
 - **Activity Log**: Timeline of all your learning activities
 
